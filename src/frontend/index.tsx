@@ -128,6 +128,38 @@ const App = () => {
     }
   };
 
+  const handleSyncLabelAndPost = async () => {
+    if (!state) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = (await invoke("applyRemediationFromPanel", {
+        issueKey: state.evaluation.issueKey,
+        extraText,
+      })) as { evaluation: GateEvaluationResult; appliedLabel: string; commentId: string };
+      setState((prev) =>
+        prev
+          ? {
+              ...prev,
+              evaluation: res.evaluation,
+              lastSavedAt: res.evaluation.evaluatedAt,
+            }
+          : prev
+      );
+      setBanner({
+        kind: "success",
+        text: `Synced governance label "${res.appliedLabel}" and posted audit comment (#${res.commentId}) on ${res.evaluation.issueKey}.`,
+      });
+    } catch (err) {
+      setBanner({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Failed to sync governance label.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <Stack space="space.100" alignInline="center">
@@ -229,8 +261,11 @@ const App = () => {
           <Button appearance="primary" isDisabled={busy} onClick={handleRunScan}>
             {busy ? "Scanning..." : "Run Gate & Save Snapshot"}
           </Button>
-          <Button appearance="default" isDisabled={busy} onClick={handlePostComment}>
-            Post Verdict Comment to Jira
+          <Button appearance="default" isDisabled={busy} onClick={handleSyncLabelAndPost}>
+            Sync Gate Label &amp; Post Verdict
+          </Button>
+          <Button appearance="subtle" isDisabled={busy} onClick={handlePostComment}>
+            Comment Only
           </Button>
           <Button appearance="subtle" isDisabled={busy} onClick={loadGate}>
             Refresh

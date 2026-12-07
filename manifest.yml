@@ -8,6 +8,21 @@ modules:
       title: ContextGuard Release Gate
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
 
+  jira:projectPage:
+    - key: contextguard-project-hub
+      resource: project-ui
+      resolver:
+        function: panel-resolver
+      render: native
+      title: ContextGuard Command Center
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  jira:workflowValidator:
+    - key: contextguard-wf-gate
+      name: ContextGuard Release Gate Blocker
+      description: Blocks Jira workflow transitions when ContextGuard detects CRITICAL/HIGH security blockers or score < 60.
+      function: fn-wf-validator
+
   rovo:agent:
     - key: contextguard-auditor
       name: ContextGuard Gatekeeper
@@ -32,6 +47,7 @@ modules:
         - fetch-teamwork-context
         - post-gate-verdict
         - list-gate-history
+        - apply-gate-remediation
       skills:
         - release-readiness-skill
 
@@ -45,6 +61,7 @@ modules:
           - fetch-teamwork-context
           - post-gate-verdict
           - list-gate-history
+          - apply-gate-remediation
 
   rovo:mcp:
     - key: contextguard-mcp
@@ -54,6 +71,7 @@ modules:
         - fetch-teamwork-context
         - post-gate-verdict
         - list-gate-history
+        - apply-gate-remediation
 
   action:
     - key: audit-issue-gate
@@ -128,6 +146,26 @@ modules:
           description: Maximum number of recent gate snapshots to return (default 10, max
             25).
 
+    - key: apply-gate-remediation
+      name: Sync gate label and post remediation
+      function: fn-remediate
+      actionVerb: UPDATE
+      description: >-
+        Audits a Jira issue, syncs governance labels (contextguard-blocked,
+        contextguard-warn, or contextguard-verified), posts a redacted ADF
+        remediation comment, and persists the audit snapshot in Forge KVS.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to label and update with remediation guidance.
+        extraText:
+          title: Extra Diff or Runbook Text
+          type: string
+          required: false
+          description: Optional PR diff or deployment notes to include in the audit.
+
   function:
     - key: panel-resolver
       handler: index.panelHandler
@@ -139,10 +177,16 @@ modules:
       handler: index.postGateVerdictAction
     - key: fn-gate-history
       handler: index.listGateHistoryAction
+    - key: fn-remediate
+      handler: index.applyGateRemediationAction
+    - key: fn-wf-validator
+      handler: index.workflowValidatorHandler
 
 resources:
   - key: main-ui
     path: src/frontend/index.tsx
+  - key: project-ui
+    path: src/frontend/projectPage.tsx
 
 permissions:
   scopes:

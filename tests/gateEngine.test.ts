@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { evaluateReleaseGate } from "../src/engine/gateEngine.ts";
 import { buildVerdictCommentAdf, extractAdfText } from "../src/engine/adf.ts";
+import { computeNextGateLabels, evaluateWorkflowValidatorDecision } from "../src/engine/gateGovernance.ts";
 import type { NormalizedIssueContext } from "../src/engine/types.ts";
 
 function makeCleanIssue(overrides: Partial<NormalizedIssueContext> = {}): NormalizedIssueContext {
@@ -184,5 +185,29 @@ describe("ContextGuard deterministic release gate", () => {
     assert.equal(commentAdf.type, "doc");
     assert.equal(commentAdf.version, 1);
     assert.ok(Array.isArray(commentAdf.content));
+  });
+
+  it("replaces stale ContextGuard labels cleanly when syncing verdict governance labels", () => {
+    const blocked = computeNextGateLabels(["release-q4", "contextguard-verified"], "BLOCK");
+    assert.equal(blocked.appliedLabel, "contextguard-blocked");
+    assert.deepEqual(blocked.nextLabels, ["release-q4", "contextguard-blocked"]);
+
+    const verified = computeNextGateLabels(blocked.nextLabels, "PASS");
+    assert.equal(verified.appliedLabel, "contextguard-verified");
+    assert.deepEqual(verified.nextLabels, ["release-q4", "contextguard-verified"]);
+  });
+
+  it("workflow validator blocks Jira transitions on BLOCK verdict and allows PASS", () => {
+    const passDecision = evaluateWorkflowValidatorDecision(evaluateReleaseGate(makeCleanIssue()));
+    assert.equal(passDecision.result, true);
+    assert.equal(passDecision.errorMessage, undefined);
+
+    const blockEval = evaluateReleaseGate(
+      makeCleanIssue({ descriptionText: "const AWS_KEY = 'AKIAIOSFODNN7EXAMPLE';" })
+    );
+    const blockDecision = evaluateWorkflowValidatorDecision(blockEval);
+    assert.equal(blockDecision.result, false);
+    assert.match(blockDecision.errorMessage ?? "", /ContextGuard BLOCK/);
+    assert.match(blockDecision.errorMessage ?? "", /SEC-01/);
   });
 });

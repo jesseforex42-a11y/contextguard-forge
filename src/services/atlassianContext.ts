@@ -1,5 +1,6 @@
 import api, { route } from "@forge/api";
 import { buildVerdictCommentAdf, extractAdfText } from "../engine/adf";
+import { computeNextGateLabels } from "../engine/gateGovernance";
 import type {
   GateEvaluationResult,
   LinkedEntity,
@@ -261,4 +262,64 @@ export async function postGateVerdictComment(
 
   const created = (await res.json()) as { id?: string };
   return { commentId: String(created.id ?? "created") };
+}
+
+export async function syncGateLabelsOnIssue(
+  rawIssueKey: string,
+  existingLabels: string[],
+  verdict: GateEvaluationResult["verdict"]
+): Promise<{ appliedLabel: string; nextLabels: string[] }> {
+  const issueKey = sanitizeIssueKey(rawIssueKey);
+  const { appliedLabel, nextLabels } = computeNextGateLabels(existingLabels, verdict);
+
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+    method: "PUT",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      fields: { labels: nextLabels },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Failed to update Jira labels on ${issueKey} (HTTP ${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  return { appliedLabel, nextLabels };
+}
+
+export async function fetchProjectRecentIssueKeys(
+  rawProjectKey: string,
+  maxResults: number = 10
+): Promise<string[]> {
+  const projectKey = (rawProjectKey || "").trim().toUpperCase().replace(/[^A-Z0-9_]/g, "");
+  if (!projectKey) return [];
+  const bounded = Math.max(1, Math.min(15, Math.floor(maxResults)));
+  const jql = `project = "${projectKey}" ORDER BY updated DESC`;
+
+  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      jql,
+      maxResults: bounded,
+      fields: ["summary"],
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Jira JQL search failed for project ${projectKey} (HTTP ${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const data = (await res.json()) as { issues?: Array<{ key?: string }> };
+  return (data.issues ?? [])
+    .map((i) => String(i.key ?? "").trim())
+    .filter((k) => SAFE_ISSUE_KEY_RE.test(k));
 }

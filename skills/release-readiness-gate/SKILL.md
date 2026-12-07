@@ -15,5 +15,5 @@ Use this skill whenever a developer, tech lead, or release manager asks whether 
    - `PASS` (85-100, 0 blockers): Ready to merge/deploy.
    - `WARN` (60-84, 0 blockers): Non-blocking gaps detected; list concrete remediation items.
    - `BLOCK` (<60 or >=1 CRITICAL/HIGH blocker): Must fix blockers before release.
-4. **Record an Audit Trail When Requested:** Only call `post-gate-verdict` when the user asks to record the gate decision on the Jira issue or store a compliance snapshot.
+4. **Record an Audit Trail or Sync Labels When Requested:** Call `post-gate-verdict` to record the formatted ADF audit comment, or call `apply-gate-remediation` to simultaneously sync Jira governance labels (`contextguard-blocked`, `contextguard-warn`, or `contextguard-verified`), post the redacted remediation comment, and persist the snapshot in Forge KVS.
 5. **Inspect Trends:** Call `list-gate-history` to identify recurring team-wide release bottlenecks (e.g., missing rollback plans, secret patterns, or unlinked runbooks).
