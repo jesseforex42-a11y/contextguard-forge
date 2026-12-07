@@ -1,0 +1,25 @@
+{
+  "name": "codegeist-2026-contextguard",
+  "version": "1.0.0",
+  "description": "ContextGuard — Zero-Token Security & Release Readiness Context Gate for Jira, Rovo Agents, Forge MCP, and Teamwork Graph (Codegeist 2026).",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lint:forge": "PATH=\"/mnt/d/ai-tools/npm-global/node_modules/.bin:$PATH\" forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^6.0.0",
+    "@forge/bridge": "^4.4.0",
+    "@forge/kvs": "^1.0.3",
+    "@forge/react": "^11.0.0",
+    "@forge/resolver": "^1.6.11",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@types/react": "^18.3.0",
+    "typescript": "^5.7.2"
+  }
+}

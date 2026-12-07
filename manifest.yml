@@ -1,0 +1,161 @@
+modules:
+  jira:issuePanel:
+    - key: contextguard-issue-panel
+      resource: main-ui
+      resolver:
+        function: panel-resolver
+      render: native
+      title: ContextGuard Release Gate
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  rovo:agent:
+    - key: contextguard-auditor
+      name: ContextGuard Gatekeeper
+      description: >-
+        Deterministic security, compliance, and Teamwork Graph release readiness
+        gatekeeper for software teams. Zero external LLM cost.
+      prompt: >-
+        You are ContextGuard Gatekeeper, an uncompromising, evidence-first
+        security and release readiness auditor embedded in Jira and Rovo. Always
+        ground your verdicts in deterministic tool output by calling
+        fetch-teamwork-context and audit-issue-gate before deciding whether an
+        issue is PASS, WARN, or BLOCK. Never invent findings or hide blockers.
+        Summarize exact violated rule IDs, severity, risk score (0-100),
+        Teamwork Graph coverage, and minimal concrete remediation steps.
+      conversationStarters:
+        - Run a release readiness and security gate check on this Jira issue
+        - Check Teamwork Graph links and missing runbooks for this release ticket
+        - Show recurring release gate failures across recent issues
+        - Post the verified ContextGuard gate verdict to this Jira issue
+      actions:
+        - audit-issue-gate
+        - fetch-teamwork-context
+        - post-gate-verdict
+        - list-gate-history
+      skills:
+        - release-readiness-skill
+
+  rovo:skill:
+    - key: release-readiness-skill
+      source:
+        dir: skills/release-readiness-gate
+      dependencies:
+        tools:
+          - audit-issue-gate
+          - fetch-teamwork-context
+          - post-gate-verdict
+          - list-gate-history
+
+  rovo:mcp:
+    - key: contextguard-mcp
+      name: ContextGuard MCP
+      tools:
+        - audit-issue-gate
+        - fetch-teamwork-context
+        - post-gate-verdict
+        - list-gate-history
+
+  action:
+    - key: audit-issue-gate
+      name: Audit Jira issue release gate
+      function: fn-audit-gate
+      actionVerb: GET
+      description: >-
+        Runs ContextGuard's deterministic 10-rule security, hygiene, and
+        Teamwork Graph completeness gate against a Jira issue and optional code
+        diff or release notes, returning score (0-100), PASS/WARN/BLOCK verdict,
+        and exact remediation items.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key to audit (for example PROJ-123).
+        extraText:
+          title: Extra Diff or Runbook Text
+          type: string
+          required: false
+          description: Optional PR diff, SQL migration, or deployment notes to scan
+            alongside the Jira issue.
+
+    - key: fetch-teamwork-context
+      name: Fetch Teamwork Graph context
+      function: fn-fetch-twg
+      actionVerb: GET
+      description: >-
+        Queries Atlassian Teamwork Graph and Jira issue links to verify
+        connected Confluence specs, runbooks, child issues, and blocking
+        incidents for a Jira issue.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key whose Teamwork Graph neighborhood should be inspected.
+
+    - key: post-gate-verdict
+      name: Post gate verdict to Jira
+      function: fn-post-verdict
+      actionVerb: CREATE
+      description: >-
+        Evaluates the issue gate, posts a formatted ContextGuard verdict comment
+        to the Jira issue, and persists an immutable audit snapshot in Forge KVS
+        storage.
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: Jira issue key where the audit gate verdict comment should be posted.
+        extraText:
+          title: Extra Diff or Runbook Text
+          type: string
+          required: false
+          description: Optional diff or release checklist included in the audited snapshot.
+
+    - key: list-gate-history
+      name: List recent gate history
+      function: fn-gate-history
+      actionVerb: GET
+      description: >-
+        Returns recent ContextGuard release gate audit snapshots stored in Forge
+        KVS along with top recurring blockers across the site.
+      inputs:
+        limit:
+          title: Max Records
+          type: integer
+          required: false
+          description: Maximum number of recent gate snapshots to return (default 10, max
+            25).
+
+  function:
+    - key: panel-resolver
+      handler: index.panelHandler
+    - key: fn-audit-gate
+      handler: index.auditIssueGateAction
+    - key: fn-fetch-twg
+      handler: index.fetchTeamworkContextAction
+    - key: fn-post-verdict
+      handler: index.postGateVerdictAction
+    - key: fn-gate-history
+      handler: index.listGateHistoryAction
+
+resources:
+  - key: main-ui
+    path: src/frontend/index.tsx
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:project:jira
+    - read:graph:page:confluence
+    - read:graph:user:atlassian
+
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/f7c07d42-68fa-4ac9-aca1-9003976b0db5
